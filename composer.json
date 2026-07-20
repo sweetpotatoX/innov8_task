@@ -1,5 +1,8 @@
 {
     "require": {
         "laravel/ui": "^4.6"
+    },
+    "require-dev": {
+        "laravel/breeze": "*"
     }
 }

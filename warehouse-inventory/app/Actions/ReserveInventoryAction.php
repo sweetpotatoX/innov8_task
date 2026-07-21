@@ -39,7 +39,45 @@ class ReserveInventoryAction
      */
     public function execute(int $productId, int $warehouseId, int $quantity, int $orderId): Reservation
     {
-        // TODO: Phase 2.3 — Implement with DB::transaction + lockForUpdate
-        throw new \RuntimeException('Not implemented yet.');
+        return DB::transaction(function () use ($productId, $warehouseId, $quantity, $orderId) {
+            // 1. Fetch inventory using pessimistic lock
+            $inventory = Inventory::where('product_id', $productId)
+                ->where('warehouse_id', $warehouseId)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$inventory) {
+                throw new InventoryNotFoundException();
+            }
+
+            // 2. Check available stock
+            if ($inventory->availableQuantity < $quantity) {
+                throw new InsufficientInventoryException();
+            }
+
+            // 3. Create Reservation
+            $reservation = Reservation::create([
+                'product_id' => $productId,
+                'warehouse_id' => $warehouseId,
+                'order_id' => $orderId,
+                'quantity' => $quantity,
+                'status' => 'active',
+                'expires_at' => now()->addHour(), // 1 hour expiration
+            ]);
+
+            // 4. Increment reserved_quantity
+            $inventory->increment('reserved_quantity', $quantity);
+
+            // 5. Log InventoryMovement
+            InventoryMovement::create([
+                'inventory_id' => $inventory->id,
+                'movement_type' => 'reserve',
+                'quantity' => $quantity,
+                'reference_type' => Reservation::class,
+                'reference_id' => $reservation->id,
+            ]);
+
+            return $reservation;
+        });
     }
 }

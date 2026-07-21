@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Actions\ConfirmShipmentAction;
+use App\Actions\ExpireReservationAction;
 use App\Actions\PartialShipmentAction;
 use App\Actions\ReleaseReservationAction;
 use App\Actions\ReserveInventoryAction;
@@ -28,6 +29,7 @@ class InventoryService implements InventoryServiceInterface
         private ConfirmShipmentAction $confirmAction,
         private PartialShipmentAction $partialAction,
         private TransferInventoryAction $transferAction,
+        private ExpireReservationAction $expireAction,
     ) {}
 
     /**
@@ -68,5 +70,13 @@ class InventoryService implements InventoryServiceInterface
     public function transferInventory(int $productId, int $fromWarehouseId, int $toWarehouseId, int $quantity): void
     {
         $this->transferAction->execute($productId, $fromWarehouseId, $toWarehouseId, $quantity);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function expireReservation(int $reservationId): void
+    {
+        $this->expireAction->execute($reservationId);
     }
 }

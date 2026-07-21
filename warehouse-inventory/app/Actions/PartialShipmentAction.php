@@ -7,6 +7,7 @@ use App\Exceptions\InvalidReservationException;
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
 use App\Models\Reservation;
+use App\Models\ReservationHistory;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -41,7 +42,58 @@ class PartialShipmentAction
      */
     public function execute(int $reservationId, int $quantityToShip): void
     {
-        // TODO: Phase 2.6 — Implement with DB::transaction + lockForUpdate
-        throw new \RuntimeException('Not implemented yet.');
+        if ($quantityToShip <= 0) {
+            throw new \InvalidArgumentException('Quantity to ship must be greater than 0.');
+        }
+
+        DB::transaction(function () use ($reservationId, $quantityToShip) {
+            $reservation = Reservation::findOrFail($reservationId);
+
+            if ($reservation->status !== 'active') {
+                throw new InvalidReservationException();
+            }
+
+            if ($quantityToShip > $reservation->quantity) {
+                throw new InsufficientInventoryException('Cannot ship more than the reserved quantity.');
+            }
+
+            // Lock inventory
+            $inventory = Inventory::where('product_id', $reservation->product_id)
+                ->where('warehouse_id', $reservation->warehouse_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Update inventory
+            $inventory->decrement('total_quantity', $quantityToShip);
+            $inventory->decrement('reserved_quantity', $quantityToShip);
+
+            // Update reservation
+            $newQuantity = $reservation->quantity - $quantityToShip;
+            $oldStatus = $reservation->status;
+            
+            if ($newQuantity === 0) {
+                $reservation->update([
+                    'quantity' => 0,
+                    'status' => 'fulfilled'
+                ]);
+
+                ReservationHistory::create([
+                    'reservation_id' => $reservation->id,
+                    'old_status' => $oldStatus,
+                    'new_status' => 'fulfilled',
+                ]);
+            } else {
+                $reservation->update(['quantity' => $newQuantity]);
+            }
+
+            // Log movement
+            InventoryMovement::create([
+                'inventory_id' => $inventory->id,
+                'movement_type' => 'ship',
+                'quantity' => $quantityToShip,
+                'reference_type' => Reservation::class,
+                'reference_id' => $reservation->id,
+            ]);
+        });
     }
 }

@@ -102,4 +102,17 @@ interface InventoryServiceInterface
      * @throws InsufficientInventoryException  When source available stock < quantity.
      */
     public function transferInventory(int $productId, int $fromWarehouseId, int $toWarehouseId, int $quantity): void;
+
+    /**
+     * Expire a reservation that has timed out.
+     *
+     * Marks the reservation as 'expired', decrements reserved_quantity
+     * on the inventory record, and logs an InventoryMovement.
+     *
+     * @param int $reservationId The reservation to expire.
+     * @return void
+     *
+     * @throws InvalidReservationException When the reservation is not in 'active' status.
+     */
+    public function expireReservation(int $reservationId): void;
 }

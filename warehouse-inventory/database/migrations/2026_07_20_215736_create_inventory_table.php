@@ -13,7 +13,13 @@ return new class extends Migration
     {
         Schema::create('inventory', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('product_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('warehouse_id')->constrained()->cascadeOnDelete();
+            $table->unsignedInteger('total_quantity')->default(0);
+            $table->unsignedInteger('reserved_quantity')->default(0);
             $table->timestamps();
+            // A product can only have ONE inventory record per warehouse
+            $table->unique(['product_id', 'warehouse_id']);
         });
     }
 

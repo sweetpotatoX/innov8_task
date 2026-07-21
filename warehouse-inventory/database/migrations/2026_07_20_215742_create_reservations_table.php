@@ -13,7 +13,14 @@ return new class extends Migration
     {
         Schema::create('reservations', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('product_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('warehouse_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('order_id')->nullable()->constrained()->nullOnDelete();
+            $table->unsignedInteger('quantity');
+            $table->string('status')->default('active'); // active, released, expired, fulfilled
+            $table->timestamp('expires_at')->nullable();
             $table->timestamps();
+            $table->index(['product_id', 'warehouse_id', 'status']);
         });
     }
 

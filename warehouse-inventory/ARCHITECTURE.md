@@ -13,6 +13,7 @@ This document records every architectural and design decision made during the de
 5. [Service Layer Architecture](#5-service-layer-architecture)
 6. [Concurrency Handling](#6-concurrency-handling)
 7. [Exception Strategy](#7-exception-strategy)
+8. [Testing Documentation](TESTING.md)
 
 ---
 

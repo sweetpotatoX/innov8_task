@@ -24,11 +24,11 @@ class ProcessShipment implements ShouldQueue
     public int $tries = 3;
 
     /**
-     * The number of seconds to wait before retrying the job.
+     * The number of seconds to wait before retrying the job (exponential backoff).
      *
-     * @var int
+     * @var array
      */
-    public int $backoff = 60;
+    public array $backoff = [30, 120, 600];
 
     /**
      * Create a new job instance.

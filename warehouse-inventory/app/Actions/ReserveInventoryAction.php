@@ -39,6 +39,10 @@ class ReserveInventoryAction
      */
     public function execute(int $productId, int $warehouseId, int $quantity, int $orderId): Reservation
     {
+        if ($quantity <= 0) {
+            throw new \InvalidArgumentException('Quantity must be greater than zero.');
+        }
+
         return DB::transaction(function () use ($productId, $warehouseId, $quantity, $orderId) {
             // 1. Fetch inventory using pessimistic lock
             $inventory = Inventory::where('product_id', $productId)

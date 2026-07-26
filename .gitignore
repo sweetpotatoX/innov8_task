@@ -1,0 +1,27 @@
+# IDEs and Editors
+.idea/
+.vscode/
+.junie/
+.ai/
+.claude/
+.agents/
+.gemini/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# Root-level dependencies/caches (not part of the Laravel project)
+vendor/
+node_modules/
+composer.lock
+composer.phar
+package-lock.json
+
+# Keep the actual project
+!warehouse-inventory/

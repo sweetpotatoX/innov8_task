@@ -115,6 +115,8 @@ class ConfirmShipmentAction
 
             // Update shipment
             $shipment->update(['status' => 'shipped', 'shipped_at' => now()]);
+
+            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
         });
     }
 }

@@ -39,6 +39,10 @@ class ReserveInventoryAction
      */
     public function execute(int $productId, int $warehouseId, int $quantity, int $orderId): Reservation
     {
+        if ($quantity <= 0) {
+            throw new \InvalidArgumentException('Quantity must be greater than zero.');
+        }
+
         return DB::transaction(function () use ($productId, $warehouseId, $quantity, $orderId) {
             // 1. Fetch inventory using pessimistic lock
             $inventory = Inventory::where('product_id', $productId)
@@ -65,6 +69,10 @@ class ReserveInventoryAction
                 'expires_at' => now()->addHour(), // 1 hour expiration
             ]);
 
+            // Dispatch reactive delayed job to expire this reservation automatically in Redis
+            \App\Jobs\ExpireReservationJob::dispatch($reservation->id)
+                ->delay($reservation->expires_at);
+
             // 4. Increment reserved_quantity
             $inventory->increment('reserved_quantity', $quantity);
 
@@ -76,6 +84,8 @@ class ReserveInventoryAction
                 'reference_type' => Reservation::class,
                 'reference_id' => $reservation->id,
             ]);
+
+            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
 
             return $reservation;
         });

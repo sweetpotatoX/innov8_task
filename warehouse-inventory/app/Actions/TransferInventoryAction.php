@@ -8,6 +8,8 @@ use App\Models\Inventory;
 use App\Models\InventoryMovement;
 use Illuminate\Support\Facades\DB;
 
+use App\Models\Reservation;
+
 /**
  * Transfers stock from one warehouse to another.
  *
@@ -15,18 +17,13 @@ use Illuminate\Support\Facades\DB;
  * 1. Begin transaction.
  * 2. Lock both source and destination inventory rows in a consistent
  *    order (by lowest ID first) to prevent deadlocks.
- * 3. Validate source inventory exists and has enough available stock
- *    (total_quantity - reserved_quantity >= quantity).
- * 4. Decrement source inventory.total_quantity by quantity.
- * 5. Find or create destination inventory record, increment its
- *    total_quantity by quantity.
- * 6. Log two InventoryMovements:
- *    a. 'transfer_out' on the source inventory (negative quantity).
- *    b. 'transfer_in' on the destination inventory (positive quantity).
+ * 3. Validate source inventory exists and has enough total stock
+ *    (total_quantity >= quantity).
+ * 4. Move total_quantity from source to destination.
+ * 5. If transfer quantity exceeds available stock, move reserved_quantity
+ *    deficit and re-assign active Reservation records to the destination warehouse.
+ * 6. Log InventoryMovements.
  * 7. Commit transaction.
- *
- * Note: Only unreserved (available) stock can be transferred.
- * Reserved stock stays locked to its reservation.
  */
 class TransferInventoryAction
 {
@@ -81,14 +78,55 @@ class TransferInventoryAction
             $lockedSource = $lockedInventories->get($sourceInventory->id);
             $lockedDest = $lockedInventories->get($destInventory->id);
 
-            // Validate source has enough available stock
-            if ($lockedSource->availableQuantity < $quantity) {
-                throw new InsufficientInventoryException('Not enough available stock to transfer.');
+            // Validate source has enough total stock
+            if ($lockedSource->total_quantity < $quantity) {
+                throw new InsufficientInventoryException('Not enough total stock to transfer.');
             }
 
-            // Update quantities
+            $availableToMove = min($lockedSource->availableQuantity, $quantity);
+            $reservedToMove = $quantity - $availableToMove;
+
+            // Move total stock
             $lockedSource->decrement('total_quantity', $quantity);
             $lockedDest->increment('total_quantity', $quantity);
+
+            // If reserved stock is included in transfer, adjust reserved_quantity & re-assign reservation records
+            if ($reservedToMove > 0) {
+                $lockedSource->decrement('reserved_quantity', $reservedToMove);
+                $lockedDest->increment('reserved_quantity', $reservedToMove);
+
+                $activeReservations = Reservation::where('product_id', $productId)
+                    ->where('warehouse_id', $fromWarehouseId)
+                    ->where('status', 'active')
+                    ->get();
+
+                $remainingToReassign = $reservedToMove;
+                foreach ($activeReservations as $reservation) {
+                    if ($remainingToReassign <= 0) {
+                        break;
+                    }
+
+                    if ($reservation->quantity <= $remainingToReassign) {
+                        $remainingToReassign -= $reservation->quantity;
+                        $reservation->update(['warehouse_id' => $toWarehouseId]);
+                    } else {
+                        // Partial split of reservation to new warehouse
+                        $newQty = $reservation->quantity - $remainingToReassign;
+                        $reservation->update(['quantity' => $newQty]);
+
+                        Reservation::create([
+                            'product_id' => $productId,
+                            'warehouse_id' => $toWarehouseId,
+                            'order_id' => $reservation->order_id,
+                            'quantity' => $remainingToReassign,
+                            'status' => 'active',
+                            'expires_at' => $reservation->expires_at,
+                        ]);
+
+                        $remainingToReassign = 0;
+                    }
+                }
+            }
 
             // Log movements
             InventoryMovement::create([
@@ -102,6 +140,8 @@ class TransferInventoryAction
                 'movement_type' => 'transfer_in',
                 'quantity' => $quantity,
             ]);
+
+            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
         });
     }
 }

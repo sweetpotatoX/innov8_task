@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('new_status');
             $table->string('changed_by')->nullable();
             $table->text('reason')->nullable();
-            $table->timestamp('changed_at');
+            $table->timestamp('changed_at')->useCurrent();
             $table->timestamps();
             $table->index('reservation_id');
         });

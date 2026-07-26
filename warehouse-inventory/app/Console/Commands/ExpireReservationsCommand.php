@@ -15,29 +15,25 @@ class ExpireReservationsCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(InventoryServiceInterface $inventoryService)
+    public function handle()
     {
         $this->info('Finding expired reservations...');
 
-        $expiredReservations = Reservation::where('status', 'active')
+        $count = 0;
+        Reservation::where('status', 'active')
             ->where('expires_at', '<=', now())
-            ->get();
+            ->chunkById(500, function ($reservations) use (&$count) {
+                foreach ($reservations as $reservation) {
+                    \App\Jobs\ExpireReservationJob::dispatch($reservation->id);
+                    $count++;
+                }
+            });
 
-        if ($expiredReservations->isEmpty()) {
+        if ($count === 0) {
             $this->info('No expired reservations found.');
             return;
         }
 
-        $count = 0;
-        foreach ($expiredReservations as $reservation) {
-            try {
-                $inventoryService->expireReservation($reservation->id);
-                $count++;
-            } catch (\Exception $e) {
-                $this->error("Failed to expire reservation #{$reservation->id}: " . $e->getMessage());
-            }
-        }
-
-        $this->info("Successfully expired {$count} reservations.");
+        $this->info("Successfully expired {$count} reservations (dispatched to queue).");
     }
 }

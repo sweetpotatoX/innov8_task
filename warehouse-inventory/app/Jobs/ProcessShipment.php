@@ -86,10 +86,24 @@ class ProcessShipment implements ShouldQueue
             });
 
             Log::info("Successfully processed Shipment ID: {$this->shipmentId} (Tracking: {$result['tracking_number']})");
+            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
 
         } catch (PermanentShippingFailureException $e) {
             Log::error("Permanent shipping failure for Shipment ID: {$this->shipmentId}. Error: " . $e->getMessage());
             
+            // On permanent failure, release all active reservations on the order to restore reserved stock
+            $activeReservations = \App\Models\Reservation::where('order_id', $shipment->order_id)
+                ->where('status', 'active')
+                ->get();
+
+            foreach ($activeReservations as $reservation) {
+                try {
+                    $inventoryService->releaseReservation($reservation->id);
+                } catch (\Exception $ex) {
+                    Log::warning("Could not release reservation #{$reservation->id}: " . $ex->getMessage());
+                }
+            }
+
             // Mark shipment as failed
             $shipment->update([
                 'status' => 'failed',
@@ -97,11 +111,14 @@ class ProcessShipment implements ShouldQueue
                 'carrier' => null,
             ]);
 
+            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+
             // Mark job as failed permanently (does not retry)
             $this->fail($e);
 
         } catch (ShippingTimeoutException $e) {
             Log::warning("Transient shipping timeout for Shipment ID: {$this->shipmentId}. Retrying soon. Error: " . $e->getMessage());
+            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
             
             // Let it bubble up to trigger retry with backoff
             throw $e;

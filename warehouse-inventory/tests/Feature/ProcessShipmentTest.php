@@ -96,8 +96,8 @@ it('handles permanent shipping failure without retrying and marks shipment faile
     $inventory->refresh();
 
     expect($shipment->status)->toBe('failed')
-        ->and($inventory->total_quantity)->toBe(100)   // unchanged
-        ->and($inventory->reserved_quantity)->toBe(20); // unchanged
+        ->and($inventory->total_quantity)->toBe(100)   // total stock unchanged
+        ->and($inventory->reserved_quantity)->toBe(0);  // reserved stock freed back to available pool
 });
 
 it('handles transient shipping timeout and lets exception bubble up for retry', function () {

@@ -37,8 +37,9 @@ class ShipmentController extends Controller
             'carrier' => 'MockFedEx',
         ]);
 
-        // Dispatch the job to process it using the shipment ID
+        // Dispatch to background queue worker for automatic retries and resilient processing
         ProcessShipment::dispatch($shipment->id);
+        \Illuminate\Support\Facades\Cache::forget('dashboard.data');
 
         return response()->json([
             'message' => 'Shipment queued successfully.',
@@ -65,11 +66,14 @@ class ShipmentController extends Controller
                         'status' => 'pending',
                         'carrier' => 'MockFedEx',
                     ]);
+
                     ProcessShipment::dispatch($shipment->id);
                     $queuedCount++;
                 }
             }
         }
+
+        \Illuminate\Support\Facades\Cache::forget('dashboard.data');
 
         return response()->json([
             'message' => "Successfully queued $queuedCount shipments."

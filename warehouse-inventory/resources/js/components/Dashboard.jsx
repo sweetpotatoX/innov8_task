@@ -288,7 +288,7 @@ const Dashboard = ({ setAuth }) => {
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {(Array.isArray(data?.products) ? data.products : []).map(product => 
+                                            {(Array.isArray(data?.products) ? data.products : []).flatMap(product => 
                                                 (Array.isArray(product?.inventories) ? product.inventories : []).map(inv => {
                                                     const available = inv.total_quantity - inv.reserved_quantity;
                                                     const key = `inv-${product.id}-${inv.warehouse_id}`;

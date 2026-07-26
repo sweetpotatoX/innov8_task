@@ -36,8 +36,8 @@ class DashboardController extends Controller
             $shipments = \App\Models\Shipment::with('order')->orderBy('created_at', 'desc')->get();
 
             return [
-                'products' => $products,
-                'shipments' => $shipments,
+                'products' => $products->toArray(),
+                'shipments' => $shipments->toArray(),
                 'kpis' => [
                     'total_products' => $totalProducts,
                     'active_reservations' => $activeReservationsCount,

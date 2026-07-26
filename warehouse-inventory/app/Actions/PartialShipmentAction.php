@@ -103,6 +103,8 @@ class PartialShipmentAction
                 'status' => 'shipped',
                 'shipped_at' => now(),
             ]);
+
+            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
         });
     }
 }

@@ -51,6 +51,8 @@ class WebhookController extends Controller
                     'status' => 'delivered',
                 ]);
 
+                \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+
                 Log::info("Shipment marked as delivered via webhook: {$trackingNumber}");
 
                 return response()->json([

@@ -70,6 +70,7 @@ class ReleaseReservationAction
                 'reference_type' => Reservation::class,
                 'reference_id' => $reservation->id,
             ]);
+            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
         });
     }
 }

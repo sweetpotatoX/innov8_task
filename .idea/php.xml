@@ -208,6 +208,7 @@
       <path value="$PROJECT_DIR$/warehouse-inventory/vendor/laravel/breeze" />
       <path value="$PROJECT_DIR$/warehouse-inventory/vendor/symfony/mime" />
       <path value="$PROJECT_DIR$/warehouse-inventory/vendor/symfony/string" />
+      <path value="$PROJECT_DIR$/warehouse-inventory/vendor/_laravel_idea" />
     </include_path>
   </component>
   <component name="PhpProjectSharedConfiguration" php_language_level="8.5">

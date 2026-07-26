@@ -94,6 +94,15 @@ class PartialShipmentAction
                 'reference_type' => Reservation::class,
                 'reference_id' => $reservation->id,
             ]);
+
+            // Create a Shipment record so it appears on the dashboard tracker
+            \App\Models\Shipment::create([
+                'order_id' => $reservation->order_id,
+                'tracking_number' => 'PARTIAL-' . strtoupper(\Illuminate\Support\Str::random(8)),
+                'carrier' => 'MockCarrier (Partial)',
+                'status' => 'shipped',
+                'shipped_at' => now(),
+            ]);
         });
     }
 }

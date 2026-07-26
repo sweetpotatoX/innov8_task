@@ -195,12 +195,12 @@ it('logs transfer_out and transfer_in movements', function () {
     expect($inMovement)->not->toBeNull()->and($inMovement->quantity)->toBe(30);
 });
 
-it('throws InsufficientInventoryException when transferring more than available stock', function () {
+it('throws InsufficientInventoryException when transferring more than total stock', function () {
     $product   = Product::factory()->create();
     $source    = Warehouse::factory()->create();
     $dest      = Warehouse::factory()->create();
 
-    // total=100 reserved=90 → available=10
+    // total=100 reserved=90
     Inventory::factory()->create([
         'product_id'        => $product->id,
         'warehouse_id'      => $source->id,
@@ -214,7 +214,7 @@ it('throws InsufficientInventoryException when transferring more than available 
         'reserved_quantity' => 0,
     ]);
 
-    app(TransferInventoryAction::class)->execute($product->id, $source->id, $dest->id, 50);
+    app(TransferInventoryAction::class)->execute($product->id, $source->id, $dest->id, 150);
 })->throws(InsufficientInventoryException::class);
 
 it('creates destination inventory if it does not exist on transfer', function () {

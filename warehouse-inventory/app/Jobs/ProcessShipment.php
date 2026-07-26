@@ -28,7 +28,7 @@ class ProcessShipment implements ShouldQueue
      *
      * @var array
      */
-    public array $backoff = [30, 120, 600];
+    public array $backoff = [5, 10, 15];
 
     /**
      * Create a new job instance.

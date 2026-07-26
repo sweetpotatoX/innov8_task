@@ -1,0 +1,92 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/app.dockerfile
+    image: innov8-app
+    deploy:
+      replicas: 3
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ./:/var/www
+    depends_on:
+      - db
+      - redis
+    networks:
+      - innov8-network
+
+  worker:
+    image: innov8-app
+    container_name: innov8_worker
+    restart: unless-stopped
+    working_dir: /var/www
+    command: php artisan queue:work redis --sleep=3 --tries=3 --timeout=90
+    volumes:
+      - ./:/var/www
+    depends_on:
+      - app
+      - redis
+    networks:
+      - innov8-network
+
+  scheduler:
+    image: innov8-app
+    container_name: innov8_scheduler
+    restart: unless-stopped
+    working_dir: /var/www
+    command: php artisan schedule:work
+    volumes:
+      - ./:/var/www
+    depends_on:
+      - app
+      - db
+    networks:
+      - innov8-network
+
+  web:
+    image: nginx:alpine
+    container_name: innov8_web
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./:/var/www
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d
+    depends_on:
+      - app
+    networks:
+      - innov8-network
+
+  db:
+    image: mysql:8.0
+    container_name: innov8_db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-warehouse_inventory}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-secret}
+    volumes:
+      - db-data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    networks:
+      - innov8-network
+
+  redis:
+    image: redis:alpine
+    container_name: innov8_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - innov8-network
+
+networks:
+  innov8-network:
+    driver: bridge
+
+volumes:
+  db-data:
+  redis-data:

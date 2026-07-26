@@ -17,23 +17,32 @@ class MockShippingProvider implements ShippingProviderInterface
     {
         $roll = random_int(1, 10);
 
+        // 1. Fails permanently (10% chance)
         if ($roll === 8) {
             throw new PermanentShippingFailureException('Mock Carrier: Invalid destination address.');
         }
 
+        // 2. Times out (10% chance)
         if ($roll === 9) {
+            sleep(3); // Simulate actual network hang
             throw new ShippingTimeoutException('Mock Carrier: API request timed out (transient error).');
         }
 
+        // 3. Sends duplicate delivery confirmations (10% chance)
+        // Simulated by returning a tracking code that might trigger our idempotency checks if processed twice
         if ($roll === 10) {
-            // Return duplicate tracking code
             return [
                 'tracking_number' => 'TRACK-DUP-999999',
                 'carrier' => 'MockDHL',
             ];
         }
 
-        // 70% Success case
+        // 4. Delays confirmation before reporting success (20% chance)
+        if ($roll >= 6 && $roll <= 7) {
+            sleep(2); // Simulate a slow response before success
+        }
+
+        // 5. Succeeds normally (50% chance)
         return [
             'tracking_number' => 'TRACK-' . strtoupper(Str::random(10)),
             'carrier' => 'MockFedEx',

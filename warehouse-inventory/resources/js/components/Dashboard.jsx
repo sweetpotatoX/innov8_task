@@ -127,11 +127,7 @@ const Dashboard = ({ setAuth }) => {
         if (!trackingNumber || !shipmentId) return;
         setActionLoading(`webhook-${shipmentId}`);
         try {
-            const response = await axios.post('/api/webhooks/shipping/delivery', { 
-                shipment_id: shipmentId,
-                tracking_number: trackingNumber,
-                status: 'delivered' 
-            });
+            const response = await axios.post(`/api/shipments/${shipmentId}/delivered`);
             
             if (response.data.message.includes('Duplicate')) {
                 toast(response.data.message, { icon: '❌' });

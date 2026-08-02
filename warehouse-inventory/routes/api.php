@@ -26,6 +26,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     
     Route::post('/shipments', [ShipmentController::class, 'store']);
     Route::post('/shipments/all', [ShipmentController::class, 'shipAll']);
+    Route::post('/shipments/{id}/delivered', [ShipmentController::class, 'markDelivered']);
     
     Route::post('/inventory/transfer', [\App\Http\Controllers\Api\InventoryController::class, 'transfer']);
 });

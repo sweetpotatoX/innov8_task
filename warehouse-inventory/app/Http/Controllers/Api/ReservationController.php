@@ -44,9 +44,7 @@ class ReservationController extends Controller
                 'reservation' => $reservation
             ]);
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 400);
+            return $this->errorResponse($e);
         }
     }
 
@@ -56,9 +54,7 @@ class ReservationController extends Controller
             $this->inventoryService->releaseReservation($id);
             return response()->json(['message' => 'Reservation released successfully']);
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 400);
+            return $this->errorResponse($e);
         }
     }
 
@@ -72,9 +68,7 @@ class ReservationController extends Controller
             $this->inventoryService->partialShipment($id, $request->quantity);
             return response()->json(['message' => 'Partial shipment processed successfully.']);
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 400);
+            return $this->errorResponse($e);
         }
     }
 }

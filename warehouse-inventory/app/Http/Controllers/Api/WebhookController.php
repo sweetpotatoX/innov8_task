@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Shipment;
+use App\Support\DashboardCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -51,7 +52,7 @@ class WebhookController extends Controller
                     'status' => 'delivered',
                 ]);
 
-                \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+                DashboardCache::flush();
 
                 Log::info("Shipment marked as delivered via webhook: {$trackingNumber}");
 

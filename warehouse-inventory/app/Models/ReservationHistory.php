@@ -43,6 +43,18 @@ class ReservationHistory extends Model
     }
 
     /**
+     * Record a status transition for a reservation.
+     */
+    public static function record(Reservation $reservation, string $oldStatus, string $newStatus): self
+    {
+        return static::create([
+            'reservation_id' => $reservation->id,
+            'old_status' => $oldStatus,
+            'new_status' => $newStatus,
+        ]);
+    }
+
+    /**
      * The reservation this history entry belongs to.
      */
     public function reservation(): BelongsTo

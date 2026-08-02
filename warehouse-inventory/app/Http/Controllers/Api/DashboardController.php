@@ -5,13 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\Reservation;
+use App\Models\Shipment;
+use App\Support\DashboardCache;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $data = \Illuminate\Support\Facades\Cache::remember('dashboard.data', 60, function () {
+        $data = DashboardCache::remember(function () {
             // Eager load inventory and active reservations for the product
             $products = Product::with(['inventories.warehouse', 'reservations' => function ($query) {
                 $query->where('status', 'active')->with(['order', 'warehouse']);
@@ -33,7 +35,7 @@ class DashboardController extends Controller
                 }
             }
 
-            $shipments = \App\Models\Shipment::with('order')->orderBy('created_at', 'desc')->get();
+            $shipments = Shipment::with('order')->orderBy('created_at', 'desc')->get();
 
             return [
                 'products' => $products->toArray(),

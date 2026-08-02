@@ -6,9 +6,9 @@ use App\Exceptions\InsufficientInventoryException;
 use App\Exceptions\InventoryNotFoundException;
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
-use Illuminate\Support\Facades\DB;
-
 use App\Models\Reservation;
+use App\Support\DashboardCache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Transfers stock from one warehouse to another.
@@ -56,8 +56,7 @@ class TransferInventoryAction
                 ['total_quantity' => 0, 'reserved_quantity' => 0]
             );
 
-            $sourceInventory = Inventory::where('product_id', $productId)
-                ->where('warehouse_id', $fromWarehouseId)
+            $sourceInventory = Inventory::forProductWarehouse($productId, $fromWarehouseId)
                 ->first();
 
             if (!$sourceInventory) {
@@ -129,19 +128,10 @@ class TransferInventoryAction
             }
 
             // Log movements
-            InventoryMovement::create([
-                'inventory_id' => $lockedSource->id,
-                'movement_type' => 'transfer_out',
-                'quantity' => $quantity,
-            ]);
+            InventoryMovement::log($lockedSource, 'transfer_out', $quantity);
+            InventoryMovement::log($lockedDest, 'transfer_in', $quantity);
 
-            InventoryMovement::create([
-                'inventory_id' => $lockedDest->id,
-                'movement_type' => 'transfer_in',
-                'quantity' => $quantity,
-            ]);
-
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+            DashboardCache::flush();
         });
     }
 }

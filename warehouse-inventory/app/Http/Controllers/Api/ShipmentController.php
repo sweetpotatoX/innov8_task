@@ -3,17 +3,20 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Order;
-use App\Models\Shipment;
 use App\Jobs\ProcessShipment;
+use App\Models\Order;
+use App\Models\Reservation;
+use App\Models\Shipment;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 class ShipmentController extends Controller
 {
     public function store(Request $request)
     {
         $request->validate([
-            'order_id' => 'required|exists:orders,id'
+            'order_id' => 'required|exists:orders,id',
         ]);
 
         $order = Order::findOrFail($request->order_id);
@@ -26,7 +29,7 @@ class ShipmentController extends Controller
         if ($existing) {
             return response()->json([
                 'message' => 'A shipment is already in progress or completed for this order.',
-                'shipment' => $existing
+                'shipment' => $existing,
             ], 422);
         }
 
@@ -39,28 +42,32 @@ class ShipmentController extends Controller
 
         // Dispatch to background queue worker for automatic retries and resilient processing
         ProcessShipment::dispatch($shipment->id);
-        \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+        Cache::forget('dashboard.data');
 
         return response()->json([
             'message' => 'Shipment queued successfully.',
-            'shipment' => $shipment
+            'shipment' => $shipment,
         ]);
     }
 
     public function shipAll(Request $request)
     {
         // Find all active reservations
-        $activeReservations = \App\Models\Reservation::where('status', 'active')->with('order')->get();
-        
+        $activeReservations = Reservation::where('status', 'active')->with('order')->get();
+
         $queuedCount = 0;
+        $skippedCount = 0;
         foreach ($activeReservations as $reservation) {
-            if ($reservation->order) {
+            if (! $reservation->order) {
+                $skippedCount++;
+                Log::warning("Active reservation #{$reservation->id} has no order; cannot queue a shipment for it.");
+            } else {
                 // Ensure we don't have a pending shipment for this order already
                 $existing = Shipment::where('order_id', $reservation->order->id)
                     ->whereIn('status', ['pending', 'processing'])
                     ->first();
-                    
-                if (!$existing) {
+
+                if (! $existing) {
                     $shipment = Shipment::create([
                         'order_id' => $reservation->order->id,
                         'status' => 'pending',
@@ -69,14 +76,18 @@ class ShipmentController extends Controller
 
                     ProcessShipment::dispatch($shipment->id);
                     $queuedCount++;
+                } else {
+                    $skippedCount++;
                 }
             }
         }
 
-        \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+        Cache::forget('dashboard.data');
 
         return response()->json([
-            'message' => "Successfully queued $queuedCount shipments."
+            'message' => "Successfully queued $queuedCount shipments.",
+            'queued' => $queuedCount,
+            'skipped' => $skippedCount,
         ]);
     }
 }

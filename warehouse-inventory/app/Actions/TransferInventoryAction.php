@@ -6,9 +6,9 @@ use App\Exceptions\InsufficientInventoryException;
 use App\Exceptions\InventoryNotFoundException;
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
-use Illuminate\Support\Facades\DB;
-
 use App\Models\Reservation;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Transfers stock from one warehouse to another.
@@ -30,11 +30,10 @@ class TransferInventoryAction
     /**
      * Execute the transfer.
      *
-     * @param int $productId       The product to transfer.
-     * @param int $fromWarehouseId The source warehouse.
-     * @param int $toWarehouseId   The destination warehouse.
-     * @param int $quantity        The quantity to transfer (must be > 0).
-     * @return void
+     * @param  int  $productId  The product to transfer.
+     * @param  int  $fromWarehouseId  The source warehouse.
+     * @param  int  $toWarehouseId  The destination warehouse.
+     * @param  int  $quantity  The quantity to transfer (must be > 0).
      *
      * @throws InventoryNotFoundException
      * @throws InsufficientInventoryException
@@ -46,7 +45,7 @@ class TransferInventoryAction
         }
 
         if ($fromWarehouseId === $toWarehouseId) {
-            return; // Nothing to do
+            throw new \InvalidArgumentException('Source and destination warehouses must be different.');
         }
 
         DB::transaction(function () use ($productId, $fromWarehouseId, $toWarehouseId, $quantity) {
@@ -60,7 +59,7 @@ class TransferInventoryAction
                 ->where('warehouse_id', $fromWarehouseId)
                 ->first();
 
-            if (!$sourceInventory) {
+            if (! $sourceInventory) {
                 throw new InventoryNotFoundException('Source inventory not found.');
             }
 
@@ -77,6 +76,12 @@ class TransferInventoryAction
             // Now get the locked instances
             $lockedSource = $lockedInventories->get($sourceInventory->id);
             $lockedDest = $lockedInventories->get($destInventory->id);
+
+            if (! $lockedSource || ! $lockedDest) {
+                throw new InventoryNotFoundException(
+                    "Inventory rows for product #{$productId} could not be locked for transfer."
+                );
+            }
 
             // Validate source has enough total stock
             if ($lockedSource->total_quantity < $quantity) {
@@ -126,6 +131,12 @@ class TransferInventoryAction
                         $remainingToReassign = 0;
                     }
                 }
+
+                if ($remainingToReassign > 0) {
+                    throw new \RuntimeException(
+                        "Inconsistent inventory: {$remainingToReassign} reserved units of product #{$productId} in warehouse #{$fromWarehouseId} have no matching active reservation to re-assign."
+                    );
+                }
             }
 
             // Log movements
@@ -141,7 +152,7 @@ class TransferInventoryAction
                 'quantity' => $quantity,
             ]);
 
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+            Cache::forget('dashboard.data');
         });
     }
 }

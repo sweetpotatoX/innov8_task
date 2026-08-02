@@ -6,9 +6,11 @@ use App\Contracts\InventoryServiceInterface;
 use App\Contracts\ShippingProviderInterface;
 use App\Exceptions\PermanentShippingFailureException;
 use App\Exceptions\ShippingTimeoutException;
+use App\Models\Reservation;
 use App\Models\Shipment;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -18,15 +20,11 @@ class ProcessShipment implements ShouldQueue
 
     /**
      * The number of times the job may be attempted.
-     *
-     * @var int
      */
     public int $tries = 3;
 
     /**
      * The number of seconds to wait before retrying the job (exponential backoff).
-     *
-     * @var array
      */
     public array $backoff = [5, 10, 15];
 
@@ -48,26 +46,28 @@ class ProcessShipment implements ShouldQueue
 
         // 1. Fetch shipment record
         $shipment = Shipment::find($this->shipmentId);
-        if (!$shipment) {
+        if (! $shipment) {
             Log::warning("Shipment ID: {$this->shipmentId} not found. Skipping.");
+
             return;
         }
 
         // 2. Idempotency check
         if ($shipment->status !== 'pending') {
             Log::info("Shipment ID: {$this->shipmentId} is already processed (Status: {$shipment->status}). Skipping.");
+
             return;
         }
 
         try {
             // 3. Request shipment creation from the carrier
             $result = $shippingProvider->createShipment($shipment);
-            
+
             // 4. Atomically confirm shipment and update shipment record in a transaction
             DB::transaction(function () use ($shipment, $result, $inventoryService) {
                 // Eager lock shipment to prevent concurrent processing
                 $lockedShipment = Shipment::where('id', $shipment->id)->lockForUpdate()->firstOrFail();
-                
+
                 // Re-verify status under lock
                 if ($lockedShipment->status !== 'pending') {
                     return;
@@ -86,21 +86,23 @@ class ProcessShipment implements ShouldQueue
             });
 
             Log::info("Successfully processed Shipment ID: {$this->shipmentId} (Tracking: {$result['tracking_number']})");
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+            Cache::forget('dashboard.data');
 
         } catch (PermanentShippingFailureException $e) {
-            Log::error("Permanent shipping failure for Shipment ID: {$this->shipmentId}. Error: " . $e->getMessage());
-            
+            Log::error("Permanent shipping failure for Shipment ID: {$this->shipmentId}. Error: ".$e->getMessage());
+
             // On permanent failure, release all active reservations on the order to restore reserved stock
-            $activeReservations = \App\Models\Reservation::where('order_id', $shipment->order_id)
+            $activeReservations = Reservation::where('order_id', $shipment->order_id)
                 ->where('status', 'active')
                 ->get();
 
             foreach ($activeReservations as $reservation) {
                 try {
                     $inventoryService->releaseReservation($reservation->id);
-                } catch (\Exception $ex) {
-                    Log::warning("Could not release reservation #{$reservation->id}: " . $ex->getMessage());
+                } catch (\Throwable $ex) {
+                    // Keep releasing the remaining reservations, but surface the failure:
+                    // stock left reserved here would never be freed otherwise.
+                    report($ex);
                 }
             }
 
@@ -111,15 +113,15 @@ class ProcessShipment implements ShouldQueue
                 'carrier' => null,
             ]);
 
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+            Cache::forget('dashboard.data');
 
             // Mark job as failed permanently (does not retry)
             $this->fail($e);
 
         } catch (ShippingTimeoutException $e) {
-            Log::warning("Transient shipping timeout for Shipment ID: {$this->shipmentId}. Retrying soon. Error: " . $e->getMessage());
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
-            
+            Log::warning("Transient shipping timeout for Shipment ID: {$this->shipmentId}. Retrying soon. Error: ".$e->getMessage());
+            Cache::forget('dashboard.data');
+
             // Let it bubble up to trigger retry with backoff
             throw $e;
         }

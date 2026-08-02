@@ -3,11 +3,13 @@
 namespace App\Actions;
 
 use App\Exceptions\InvalidShipmentException;
+use App\Exceptions\InventoryNotFoundException;
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
 use App\Models\Reservation;
 use App\Models\ReservationHistory;
 use App\Models\Shipment;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,10 +35,10 @@ class ConfirmShipmentAction
     /**
      * Execute the shipment confirmation.
      *
-     * @param int $shipmentId The shipment to confirm.
-     * @return void
+     * @param  int  $shipmentId  The shipment to confirm.
      *
      * @throws InvalidShipmentException
+     * @throws InventoryNotFoundException
      */
     public function execute(int $shipmentId): void
     {
@@ -46,13 +48,14 @@ class ConfirmShipmentAction
             }])->findOrFail($shipmentId);
 
             if ($shipment->status !== 'pending') {
-                throw new InvalidShipmentException();
+                throw new InvalidShipmentException;
             }
 
             $reservations = $shipment->order->reservations;
             if ($reservations->isEmpty()) {
                 // Nothing to ship, but maybe we just mark shipment as shipped anyway?
                 $shipment->update(['status' => 'shipped', 'shipped_at' => now()]);
+
                 return;
             }
 
@@ -78,15 +81,17 @@ class ConfirmShipmentAction
                 ->lockForUpdate()
                 ->get()
                 ->keyBy(function ($inv) {
-                    return $inv->product_id . '-' . $inv->warehouse_id;
+                    return $inv->product_id.'-'.$inv->warehouse_id;
                 });
 
             foreach ($reservations as $reservation) {
-                $key = $reservation->product_id . '-' . $reservation->warehouse_id;
+                $key = $reservation->product_id.'-'.$reservation->warehouse_id;
                 $inventory = $lockedInventories->get($key);
 
-                if (!$inventory) {
-                    continue; // Skip if inventory missing (shouldn't happen in consistent DB)
+                if (! $inventory) {
+                    throw new InventoryNotFoundException(
+                        "No inventory record for product #{$reservation->product_id} in warehouse #{$reservation->warehouse_id}; cannot ship reservation #{$reservation->id}."
+                    );
                 }
 
                 // Update inventory
@@ -116,7 +121,7 @@ class ConfirmShipmentAction
             // Update shipment
             $shipment->update(['status' => 'shipped', 'shipped_at' => now()]);
 
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+            Cache::forget('dashboard.data');
         });
     }
 }

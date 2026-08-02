@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Services\InventoryService;
 use Illuminate\Http\Request;
-use App\Models\Order;
 
 class ReservationController extends Controller
 {
@@ -31,35 +31,24 @@ class ReservationController extends Controller
             'status' => 'pending',
         ]);
 
-        try {
-            $reservation = $this->inventoryService->reserveInventory(
-                $request->product_id,
-                $request->warehouse_id,
-                $request->quantity,
-                $order->id
-            );
+        $reservation = $this->inventoryService->reserveInventory(
+            $request->product_id,
+            $request->warehouse_id,
+            $request->quantity,
+            $order->id
+        );
 
-            return response()->json([
-                'message' => 'Inventory reserved successfully',
-                'reservation' => $reservation
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 400);
-        }
+        return response()->json([
+            'message' => 'Inventory reserved successfully',
+            'reservation' => $reservation,
+        ]);
     }
 
     public function destroy($id)
     {
-        try {
-            $this->inventoryService->releaseReservation($id);
-            return response()->json(['message' => 'Reservation released successfully']);
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 400);
-        }
+        $this->inventoryService->releaseReservation($id);
+
+        return response()->json(['message' => 'Reservation released successfully']);
     }
 
     public function partialShip(Request $request, $id)
@@ -68,13 +57,8 @@ class ReservationController extends Controller
             'quantity' => 'required|integer|min:1',
         ]);
 
-        try {
-            $this->inventoryService->partialShipment($id, $request->quantity);
-            return response()->json(['message' => 'Partial shipment processed successfully.']);
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 400);
-        }
+        $this->inventoryService->partialShipment($id, $request->quantity);
+
+        return response()->json(['message' => 'Partial shipment processed successfully.']);
     }
 }

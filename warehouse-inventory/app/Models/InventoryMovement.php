@@ -38,6 +38,20 @@ class InventoryMovement extends Model
     }
 
     /**
+     * Record a movement against an inventory row, optionally referencing a source model.
+     */
+    public static function log(Inventory $inventory, string $movementType, int $quantity, ?Model $reference = null): self
+    {
+        return static::create([
+            'inventory_id' => $inventory->id,
+            'movement_type' => $movementType,
+            'quantity' => $quantity,
+            'reference_type' => $reference !== null ? $reference::class : null,
+            'reference_id' => $reference?->getKey(),
+        ]);
+    }
+
+    /**
      * The inventory record this movement applies to.
      */
     public function inventory(): BelongsTo

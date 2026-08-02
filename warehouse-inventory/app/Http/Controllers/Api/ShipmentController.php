@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Order;
-use App\Models\Shipment;
 use App\Jobs\ProcessShipment;
+use App\Models\Order;
+use App\Models\Reservation;
+use App\Models\Shipment;
+use App\Support\DashboardCache;
 use Illuminate\Http\Request;
 
 class ShipmentController extends Controller
@@ -18,28 +20,16 @@ class ShipmentController extends Controller
 
         $order = Order::findOrFail($request->order_id);
 
-        // Check if there is already a pending shipment for this order
-        $existing = Shipment::where('order_id', $order->id)
-            ->whereIn('status', ['pending', 'processing'])
-            ->first();
+        $shipment = $this->queueShipmentForOrder($order->id);
 
-        if ($existing) {
+        if ($shipment === null) {
             return response()->json([
                 'message' => 'A shipment is already in progress or completed for this order.',
-                'shipment' => $existing
+                'shipment' => Shipment::pendingForOrder($order->id)->first(),
             ], 422);
         }
 
-        // Create a pending shipment for this order
-        $shipment = Shipment::create([
-            'order_id' => $order->id,
-            'status' => 'pending',
-            'carrier' => 'MockFedEx',
-        ]);
-
-        // Dispatch to background queue worker for automatic retries and resilient processing
-        ProcessShipment::dispatch($shipment->id);
-        \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+        DashboardCache::flush();
 
         return response()->json([
             'message' => 'Shipment queued successfully.',
@@ -50,33 +40,42 @@ class ShipmentController extends Controller
     public function shipAll(Request $request)
     {
         // Find all active reservations
-        $activeReservations = \App\Models\Reservation::where('status', 'active')->with('order')->get();
-        
+        $activeReservations = Reservation::where('status', 'active')->with('order')->get();
+
         $queuedCount = 0;
         foreach ($activeReservations as $reservation) {
-            if ($reservation->order) {
-                // Ensure we don't have a pending shipment for this order already
-                $existing = Shipment::where('order_id', $reservation->order->id)
-                    ->whereIn('status', ['pending', 'processing'])
-                    ->first();
-                    
-                if (!$existing) {
-                    $shipment = Shipment::create([
-                        'order_id' => $reservation->order->id,
-                        'status' => 'pending',
-                        'carrier' => 'MockFedEx',
-                    ]);
-
-                    ProcessShipment::dispatch($shipment->id);
-                    $queuedCount++;
-                }
+            if ($reservation->order && $this->queueShipmentForOrder($reservation->order->id) !== null) {
+                $queuedCount++;
             }
         }
 
-        \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+        DashboardCache::flush();
 
         return response()->json([
             'message' => "Successfully queued $queuedCount shipments."
         ]);
+    }
+
+    /**
+     * Create and dispatch a pending shipment for an order, unless one is already in flight.
+     *
+     * Returns the newly created shipment, or null when a pending/processing shipment already exists.
+     */
+    private function queueShipmentForOrder(int $orderId): ?Shipment
+    {
+        if (Shipment::pendingForOrder($orderId)->exists()) {
+            return null;
+        }
+
+        $shipment = Shipment::create([
+            'order_id' => $orderId,
+            'status' => 'pending',
+            'carrier' => 'MockFedEx',
+        ]);
+
+        // Dispatch to background queue worker for automatic retries and resilient processing
+        ProcessShipment::dispatch($shipment->id);
+
+        return $shipment;
     }
 }

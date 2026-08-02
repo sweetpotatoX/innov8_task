@@ -8,7 +8,10 @@ use App\Models\Inventory;
 use App\Models\InventoryMovement;
 use App\Models\Reservation;
 use App\Models\ReservationHistory;
+use App\Models\Shipment;
+use App\Support\DashboardCache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Partially ships a reservation — ships only a portion of the reserved quantity.
@@ -58,8 +61,7 @@ class PartialShipmentAction
             }
 
             // Lock inventory
-            $inventory = Inventory::where('product_id', $reservation->product_id)
-                ->where('warehouse_id', $reservation->warehouse_id)
+            $inventory = Inventory::forProductWarehouse($reservation->product_id, $reservation->warehouse_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -77,34 +79,24 @@ class PartialShipmentAction
                     'status' => 'fulfilled'
                 ]);
 
-                ReservationHistory::create([
-                    'reservation_id' => $reservation->id,
-                    'old_status' => $oldStatus,
-                    'new_status' => 'fulfilled',
-                ]);
+                ReservationHistory::record($reservation, $oldStatus, 'fulfilled');
             } else {
                 $reservation->update(['quantity' => $newQuantity]);
             }
 
             // Log movement
-            InventoryMovement::create([
-                'inventory_id' => $inventory->id,
-                'movement_type' => 'ship',
-                'quantity' => $quantityToShip,
-                'reference_type' => Reservation::class,
-                'reference_id' => $reservation->id,
-            ]);
+            InventoryMovement::log($inventory, 'ship', $quantityToShip, $reservation);
 
             // Create a Shipment record so it appears on the dashboard tracker
-            \App\Models\Shipment::create([
+            Shipment::create([
                 'order_id' => $reservation->order_id,
-                'tracking_number' => 'PARTIAL-' . strtoupper(\Illuminate\Support\Str::random(8)),
+                'tracking_number' => 'PARTIAL-' . strtoupper(Str::random(8)),
                 'carrier' => 'MockCarrier (Partial)',
                 'status' => 'shipped',
                 'shipped_at' => now(),
             ]);
 
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+            DashboardCache::flush();
         });
     }
 }

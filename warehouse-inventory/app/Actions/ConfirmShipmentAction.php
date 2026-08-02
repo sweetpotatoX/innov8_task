@@ -5,9 +5,9 @@ namespace App\Actions;
 use App\Exceptions\InvalidShipmentException;
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
-use App\Models\Reservation;
 use App\Models\ReservationHistory;
 use App\Models\Shipment;
+use App\Support\DashboardCache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -61,8 +61,7 @@ class ConfirmShipmentAction
             $inventoryIds = [];
             foreach ($reservations as $reservation) {
                 // This is a dirty read just to get the ID, which is fine since IDs don't change.
-                $inv = Inventory::where('product_id', $reservation->product_id)
-                    ->where('warehouse_id', $reservation->warehouse_id)
+                $inv = Inventory::forProductWarehouse($reservation->product_id, $reservation->warehouse_id)
                     ->first();
                 if ($inv) {
                     $inventoryIds[] = $inv->id;
@@ -97,26 +96,16 @@ class ConfirmShipmentAction
                 $oldStatus = $reservation->status;
                 $reservation->update(['status' => 'fulfilled']);
 
-                ReservationHistory::create([
-                    'reservation_id' => $reservation->id,
-                    'old_status' => $oldStatus,
-                    'new_status' => 'fulfilled',
-                ]);
+                ReservationHistory::record($reservation, $oldStatus, 'fulfilled');
 
                 // Log movement
-                InventoryMovement::create([
-                    'inventory_id' => $inventory->id,
-                    'movement_type' => 'ship',
-                    'quantity' => $reservation->quantity,
-                    'reference_type' => Reservation::class,
-                    'reference_id' => $reservation->id,
-                ]);
+                InventoryMovement::log($inventory, 'ship', $reservation->quantity, $reservation);
             }
 
             // Update shipment
             $shipment->update(['status' => 'shipped', 'shipped_at' => now()]);
 
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+            DashboardCache::flush();
         });
     }
 }

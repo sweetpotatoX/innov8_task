@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,6 +36,15 @@ class Shipment extends Model
             'shipped_at' => 'datetime',
             'delivered_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Scope to shipments for an order that are still pending or processing.
+     */
+    public function scopePendingForOrder(Builder $query, int $orderId): Builder
+    {
+        return $query->where('order_id', $orderId)
+            ->whereIn('status', ['pending', 'processing']);
     }
 
     /**

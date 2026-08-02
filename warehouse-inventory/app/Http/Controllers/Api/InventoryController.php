@@ -29,9 +29,7 @@ class InventoryController extends Controller
                 'message' => 'Inventory transferred successfully.'
             ]);
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 400);
+            return $this->errorResponse($e);
         }
     }
 }

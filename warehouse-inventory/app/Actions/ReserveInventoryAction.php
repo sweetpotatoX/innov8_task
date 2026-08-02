@@ -7,6 +7,7 @@ use App\Exceptions\InventoryNotFoundException;
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
 use App\Models\Reservation;
+use App\Support\DashboardCache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -45,8 +46,7 @@ class ReserveInventoryAction
 
         return DB::transaction(function () use ($productId, $warehouseId, $quantity, $orderId) {
             // 1. Fetch inventory using pessimistic lock
-            $inventory = Inventory::where('product_id', $productId)
-                ->where('warehouse_id', $warehouseId)
+            $inventory = Inventory::forProductWarehouse($productId, $warehouseId)
                 ->lockForUpdate()
                 ->first();
 
@@ -77,15 +77,9 @@ class ReserveInventoryAction
             $inventory->increment('reserved_quantity', $quantity);
 
             // 5. Log InventoryMovement
-            InventoryMovement::create([
-                'inventory_id' => $inventory->id,
-                'movement_type' => 'reserve',
-                'quantity' => $quantity,
-                'reference_type' => Reservation::class,
-                'reference_id' => $reservation->id,
-            ]);
+            InventoryMovement::log($inventory, 'reserve', $quantity, $reservation);
 
-            \Illuminate\Support\Facades\Cache::forget('dashboard.data');
+            DashboardCache::flush();
 
             return $reservation;
         });
